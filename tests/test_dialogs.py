@@ -37,7 +37,7 @@ async def test_dialog_allows_user_without_start(session: AsyncSession) -> None:
     peer = await repo.get_user(session, PEER_ID)
     assert peer is not None
     text = dialog_created_text(dialog, peer)
-    assert "не нажимал /start" in text
+    assert "не нажимал" not in text
 
 
 async def test_dialog_creation_replaces_active_dialog(session: AsyncSession) -> None:

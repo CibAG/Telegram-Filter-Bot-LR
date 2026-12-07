@@ -35,7 +35,6 @@ from app.services.dialog_service import (
     VALID_MODES,
     dialog_created_text,
     notify_peer_dialog_started,
-    peer_not_started_warning,
     start_dialog,
 )
 from app.services.openrouter import OpenRouterError, OpenRouterService
@@ -956,8 +955,6 @@ async def _edit_created(
     callback: CallbackQuery,
     dialog: Dialog,
     peer: User,
-    *,
-    warning: str | None = None,
 ) -> None:
     await notify_peer_dialog_started(callback.bot, dialog)
     await _edit(
@@ -965,10 +962,7 @@ async def _edit_created(
         dialog_created_text(dialog, peer),
         dialog_controls(dialog.id, dialog.mode, dialog.status),
     )
-    if warning is not None:
-        await callback.answer(f"⚠️ {warning}", show_alert=True)
-    else:
-        await callback.answer("Диалог начат")
+    await callback.answer("Диалог начат")
 
 
 # ---------------------------------------------------------------------------
@@ -1164,8 +1158,7 @@ async def cb_dialog_manual(callback: CallbackQuery, state: FSMContext) -> None:
     await _edit(
         callback,
         "Отправьте ID или @username пользователя одним сообщением.\n\n"
-        "Пользователь должен быть в базе бота. Если он ещё не нажимал /start, "
-        "диалог всё равно назначится, но бот не сможет написать ему первым.",
+"Пользователь должен быть в базе бота. Диалог всё равно назначится.",
         dialog_cancel(),
     )
     await callback.answer()
@@ -1188,7 +1181,6 @@ async def cb_dialog_peer(callback: CallbackQuery, state: FSMContext, session: As
     if peer is None or peer.is_bot:
         await callback.answer("Пользователь не найден", show_alert=True)
         return
-    warning = None if peer.started_bot else peer_not_started_warning()
 
     if mode == "ai":
         if not get_settings().openrouter_key:
@@ -1199,10 +1191,7 @@ async def cb_dialog_peer(callback: CallbackQuery, state: FSMContext, session: As
         await state.set_state(NewDialogFlow.instruction)
         await state.set_data({"mode": "ai", "peer_id": peer_id})
         await _edit(callback, _instruction_prompt(peer), dialog_ai_instruction(peer_id))
-        if warning is not None:
-            await callback.answer(f"⚠️ {warning}", show_alert=True)
-        else:
-            await callback.answer()
+        await callback.answer()
         return
 
     dialog, peer, error = await _launch_dialog(
@@ -1215,7 +1204,7 @@ async def cb_dialog_peer(callback: CallbackQuery, state: FSMContext, session: As
     if error or dialog is None or peer is None:
         await callback.answer(error or "Не удалось начать диалог", show_alert=True)
         return
-    await _edit_created(callback, dialog, peer, warning=warning)
+    await _edit_created(callback, dialog, peer)
 
 
 @router.callback_query(F.data.startswith("dialog:peerT:"), IsAdmin())

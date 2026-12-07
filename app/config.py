@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     ai_max_history: int = Field(default=20, ge=2, le=100)
 
     ai_moderation_model: str = ""
+    ai_moderation_models: str = ""
     ai_moderation_timeout: int = Field(default=20, ge=5, le=120)
     ai_moderation_error_cooldown: int = Field(default=300, ge=0, le=3600)
 

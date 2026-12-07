@@ -16,6 +16,7 @@ from app.db import repo
 from app.db.models import User
 from app.filters.admin import IsAdmin, IsPrivateChat
 from app.keyboards.admin import back_menu, main_menu, stop_confirm, users_pagination
+from app.services.matching import find_matching_filter
 from app.utils.text import display_user, escape, fmt_dt
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ HELP_TEXT = f"""
 /stopdialog [id] — завершить диалог
 /stats — статистика
 /audit — журнал действий
+/test &lt;текст&gt; — проверить текст по включённым словам-фильтрам всех чатов
 /help — эта справка
 
 <b>Как включить чат</b>
@@ -223,6 +225,50 @@ async def cmd_stats(message: Message, session: AsyncSession) -> None:
 @router.message(Command("audit"), IsAdmin(), IsPrivateChat())
 async def cmd_audit(message: Message, session: AsyncSession) -> None:
     await message.answer(await _audit_text(session), reply_markup=back_menu())
+
+
+TEST_USAGE = (
+    "Использование: <code>/test текст</code>\n\n"
+    "Проверю текст по включённым словам-фильтрам всех чатов. "
+    "Сообщения в этой личке не модерируются: фильтры привязаны к конкретному чату."
+)
+
+
+@router.message(Command("test"), IsAdmin(), IsPrivateChat())
+async def cmd_test(message: Message, session: AsyncSession) -> None:
+    text = (message.text or "").partition(" ")[2].strip()
+    if not text:
+        await message.answer(TEST_USAGE)
+        return
+
+    lines: list[str] = []
+    checked = 0
+    for chat in await repo.list_chats(session):
+        filters = await repo.list_word_filters(
+            session, chat_id=chat.id, include_disabled=False
+        )
+        if not filters:
+            continue
+        checked += 1
+        title = escape(chat.title or str(chat.id))
+        matched = find_matching_filter(filters, text, None)
+        if matched is None:
+            lines.append(f"❌ {title}: совпадений нет")
+        else:
+            lines.append(
+                f"✅ {title}: фильтр #{matched.id} "
+                f"[{escape(matched.match_type)}] «{escape(matched.pattern)}»"
+            )
+
+    if checked == 0:
+        await message.answer("Нет включённых слов-фильтров ни в одном чате.")
+        return
+
+    await message.answer(
+        "🧪 <b>Проверка текста</b>\n\n"
+        f"Текст: <blockquote>{escape(text)}</blockquote>\n\n"
+        + "\n".join(lines)
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -69,13 +69,6 @@ async def start_dialog(
     return dialog, None
 
 
-def peer_not_started_warning() -> str:
-    return (
-        "Пользователь ещё не нажимал /start, поэтому бот не может написать ему первым. "
-        "Диалог назначен и начнёт работать, как только пользователь откроет бота."
-    )
-
-
 def dialog_created_text(dialog: Dialog, peer: User) -> str:
     target = f"@{peer.username}" if peer.username else str(peer.id)
     mode_text = "пересылка сообщений" if dialog.mode == "relay" else "AI-диалог"
@@ -92,9 +85,6 @@ def dialog_created_text(dialog: Dialog, peer: User) -> str:
         lines.append(
             f"Где: чат <code>{dialog.chat_id}</code> → тема <code>{dialog.thread_id}</code>"
         )
-    if not peer.started_bot:
-        lines.append("")
-        lines.append(f"⚠️ {escape(peer_not_started_warning())}")
     if in_topic and dialog.mode == "relay":
         lines.append("")
         lines.append(

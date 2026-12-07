@@ -88,6 +88,29 @@ def parse_verdict(raw: str) -> AiVerdict:
     raise AiModerationError("AI-модель вернула ответ не в формате DELETE|причина или KEEP|причина.")
 
 
+def _candidate_models(settings: Settings, explicit: str | None) -> list[str | None]:
+    """Return moderation models to try in order (explicit, configured, default)."""
+    raw: list[str] = []
+    if explicit and explicit.strip():
+        raw.append(explicit.strip())
+    for chunk in (settings.ai_moderation_models or "").replace(";", ",").split(","):
+        chunk = chunk.strip()
+        if chunk:
+            raw.append(chunk)
+    if settings.ai_moderation_model.strip():
+        raw.append(settings.ai_moderation_model.strip())
+    if settings.openrouter_model.strip():
+        raw.append(settings.openrouter_model.strip())
+
+    seen: set[str] = set()
+    result: list[str | None] = []
+    for item in raw:
+        if item not in seen:
+            seen.add(item)
+            result.append(item)
+    return result or [None]
+
+
 async def judge_message(
     *,
     instruction: str,
@@ -106,12 +129,21 @@ async def judge_message(
     if not settings.openrouter_key:
         raise OpenRouterError("OpenRouter API key is not configured")
 
+    last_error: Exception | None = None
     async with _semaphore:
-        raw = await _get_service(settings).complete(
-            system=SYSTEM_PROMPT,
-            user=build_prompt(instruction, body),
-            model=model or settings.ai_moderation_model or None,
-            request_timeout=float(settings.ai_moderation_timeout),
-            max_tokens=1500,
-        )
-    return parse_verdict(raw)
+        for candidate in _candidate_models(settings, model):
+            try:
+                raw = await _get_service(settings).complete(
+                    system=SYSTEM_PROMPT,
+                    user=build_prompt(instruction, body),
+                    model=candidate,
+                    request_timeout=float(settings.ai_moderation_timeout),
+                    max_tokens=1500,
+                )
+                return parse_verdict(raw)
+            except (OpenRouterError, AiModerationError) as exc:
+                last_error = exc
+                logger.warning("AI moderation model %s failed: %s", candidate, exc)
+                continue
+
+    raise last_error or OpenRouterError("Не удалось получить ответ от AI-модели.")

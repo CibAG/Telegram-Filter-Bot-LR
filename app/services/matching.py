@@ -31,7 +31,7 @@ def _word_pattern(pattern: str) -> str:
     escaped = re.escape(normalize_text(pattern))
     prefix = r"(?<!\w)" if pattern[:1].isalnum() or pattern[:1] == "_" else ""
     suffix = r"(?!\w)" if pattern[-1:].isalnum() or pattern[-1:] == "_" else ""
-    return f"{prefix}{escaped}{suffix}"
+    return f"(?u){prefix}{escaped}{suffix}"
 
 
 def matches(
